@@ -30,19 +30,30 @@ body{background:none}
 @keyframes up{0%{opacity:0;transform:translate(-50%,-30%) scale(.5)}18%{opacity:1;transform:translate(-50%,-60%) scale(1.12)}30%,65%{opacity:1;transform:translate(-50%,-80%) scale(1)}100%{opacity:0;transform:translate(-50%,-190%)}}
 #card{position:fixed;inset:0;display:flex;background:#f6e8e066;padding:16px;overflow:auto}
 #card>div{margin:auto;max-width:370px;padding:22px 26px;text-align:center;font-weight:500;line-height:1.45}
+#card #ver{margin-top:14px;font-size:13px;opacity:.7}
 #card h1{margin:0 0 8px;font-size:26px}#card p{margin:0}
 #go,#go2{margin:14px 4px 0;border-radius:14px;padding:12px 28px;font-size:16px;font-weight:700;background:#48b59a;color:#fff;box-shadow:0 4px 0 #2d806c}
 #go2{background:#f3dfd0;color:#6b4a34;box-shadow:0 4px 0 #c9a68a}
 @media(min-aspect-ratio:1/1){#tools{right:auto;left:14px;flex-direction:column-reverse;align-items:flex-start}#tip{bottom:18px;max-width:min(440px,calc(100% - 420px))}}
 @media(max-width:480px){#hud{gap:5px;font-size:13px}#hud .pill{padding:5px 10px}}
+#rope{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+.hd{position:fixed;bottom:0;background:none;padding:0;touch-action:none;-webkit-touch-callout:none}
+.hd i{position:absolute;left:50%;top:14px;margin-left:-29px;width:58px;height:var(--h);border-radius:14px;background:linear-gradient(#fff7 0 6px,transparent 6px) 8px 5px/42px 6px no-repeat,var(--c);box-shadow:0 4px 0 #5f3d26,0 7px 10px #0003}
+@media(max-width:340px){.hd i{width:50px;margin-left:-25px}}
+.ropes #tools{bottom:166px;left:0;right:0;flex-direction:row;justify-content:center}.ropes #tip{bottom:auto;top:84px;max-width:min(440px,calc(100% - 24px))}
+.ropes #banner{top:max(21%,152px)}
+@media(min-width:620px){.ropes #tip{top:50px}}
+@media(max-height:519px){.ropes #banner{top:100px}}
+@media(max-height:519px){.ropes #tools{right:auto;left:12px;bottom:12px;flex-direction:column-reverse;align-items:flex-start}}
 @media (prefers-reduced-motion:reduce){.pop,#pow.on{animation:none}#banner{animation:fd 2.8s both}@keyframes fd{0%,90%{opacity:1}100%{opacity:0}}}
 </style></head><body>
 <div id="sky"></div>
+<div id="ropes" hidden><svg id="rope" aria-hidden="true"></svg><div id="hands"></div></div>
 <div id="hud" hidden><span class="pill">Stage <b id="n">1</b></span><span class="pill" id="dp"><span id="dl">Delivered</span> <b id="d">0</b></span><span class="pill">Score <b id="s">0</b></span><span class="pill">Flush <b id="m">×1</b></span><span class="pill" id="lp">Spilled <b id="l">0</b></span><button id="pause" class="pill">Pause</button></div>
 <div id="tools" hidden><button id="hint" class="pill">Hint</button><button id="pow" class="pill"><i id="pf"></i><span id="pt">Power dive</span></button></div>
 <div id="tip" class="pill" role="status" hidden></div>
 <div id="banner" class="pill" role="status" hidden><b id="ba"></b><span id="bb"></span></div>
-<div id="card"><div class="pill" role="dialog" aria-modal="true"><h1 id="t">Gem Rain Valley</h1><p id="p">Loading the island</p><button id="go">Play</button><button id="go2" hidden></button></div></div>
+<div id="card"><div class="pill" role="dialog" aria-modal="true"><h1 id="t">Gem Rain Valley</h1><p id="p">Loading the island</p><button id="go">Play</button><button id="go2" hidden></button><p id="ver">Version 9</p></div></div>
 <script>/**
  * @license
  * Copyright 2010-2021 Three.js Authors
@@ -58,26 +69,38 @@ let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
 let save={stage:0,score:0,best:0,mute:false};try{Object.assign(save,JSON.parse(localStorage.getItem('gemrain-journey')||'{}'))}catch(e){}
 const store=()=>{try{localStorage.setItem('gemrain-journey',JSON.stringify(save))}catch(e){}};
 /* ================= sound (all synthesised) ================= */
-let ac,master,noiseBuf;
-function audio(){if(ac){if(ac.state=='suspended')ac.resume().catch(()=>{});return}
- try{ac=new(window.AudioContext||webkitAudioContext)();master=ac.createGain();master.gain.value=save.mute?0:.5;master.connect(ac.destination);
- noiseBuf=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}catch(e){ac=null}}
-addEventListener('pointerdown',audio,true);addEventListener('keydown',audio,true);
+let ac,master,noiseBuf,unlocked=false;const LOUD=()=>save.mute?0:.95;
+/* phones only let sound start from a finished tap, so listen to every kind of tap until it runs */
+function audio(e){try{if(!ac){if(navigator.audioSession)navigator.audioSession.type='playback';ac=new(window.AudioContext||webkitAudioContext)();const c=ac.createDynamicsCompressor();c.threshold.value=-16;c.ratio.value=5;c.connect(ac.destination);master=ac.createGain();master.gain.value=LOUD();master.connect(c);
+  noiseBuf=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
+ if(ac.state!='running'){ac.resume().catch(()=>{});const s=ac.createBufferSource();s.buffer=ac.createBuffer(1,1,22050);s.connect(ac.destination);s.start(0)}}catch(_){}}
+for(const k of['pointerdown','pointerup','touchend','click','keydown'])addEventListener(k,audio,true);
+addEventListener('visibilitychange',()=>{if(ac&&!document.hidden&&ac.state!='running')ac.resume().catch(()=>{})});
 function tone(f,dur=.25,vol=.2,type='sine',at=0,to){if(!ac||save.mute)return;const t=ac.currentTime+at,o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+dur);
  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.008);g.gain.exponentialRampToValueAtTime(.0008,t+dur);o.connect(g);g.connect(master);o.start(t);o.stop(t+dur+.02)}
 function hiss(dur=.3,vol=.2,f=900,to=300){if(!ac||save.mute)return;const t=ac.currentTime,s=ac.createBufferSource(),b=ac.createBiquadFilter(),g=ac.createGain();s.buffer=noiseBuf;b.type='bandpass';b.frequency.setValueAtTime(f,t);b.frequency.exponentialRampToValueAtTime(to,t+dur);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0008,t+dur);s.connect(b);b.connect(g);g.connect(master);s.start(t,Math.random()*.5,dur+.02)}
 const SC=[0,2,4,7,9],note=n=>261.63*2**((SC[((n%5)+5)%5]+12*Math.floor(n/5))/12);
-let beat=0,beatN=0;
-function music(dt){beat-=dt;if(beat>0)return;beat=.26;beatN++;const w=0,root=[0,3,1,2][(beatN>>4)&3];
- if(beatN%8==0)tone(note(root-10+w),1.100,.09,'triangle');if([0,3,5,6,10,13].includes(beatN%16))tone(note(root+[0,2,4,1,3,5][beatN%6]),.45,.035,'sine')}
+/* a gentle tune in the range small phone speakers can play; the boss gets a quicker minor one */
+let beat=0,beatN=-1;const mid=m=>440*2**((m-69)/12);
+const TUNE={calm:{step:.25,ch:[[60,64,67],[55,59,62],[57,60,64],[53,57,60]],mel:[76,0,0,79,0,76,74,0, 74,0,71,0,74,0,0,0, 72,0,0,76,0,72,71,0, 69,0,72,0,74,0,0,0, 76,0,79,0,84,0,83,79, 79,0,74,0,71,0,74,0, 72,0,76,0,81,0,79,76, 77,0,76,0,74,0,72,0]},
+ boss:{step:.19,ch:[[57,60,64],[53,57,60],[50,53,57],[52,56,59]],mel:[69,0,69,72,0,69,76,0, 77,0,76,0,72,0,69,0, 74,0,74,77,0,74,69,0, 71,0,68,0,71,0,76,0]}};
+function music(dt){beat-=dt;if(beat>0)return;const t=S&&S.boss&&S.phase=='play'?TUNE.boss:TUNE.calm;beat=t.step;beatN++;const k=beatN%8,c=t.ch[(beatN>>3)%4],m=t.mel[beatN%t.mel.length],rest=(beatN>>6)%3==2;
+ if(k==0||k==4)tone(mid(c[k?2:0]-(k?12:0)),t.step*3.4,.17,'triangle');
+ tone(mid(c[[0,1,2,1][k%4]]+12),t.step*1.7,k%2?.05:.075,'triangle');
+ if(m&&!rest){tone(mid(m),t.step*2.6,.13,'sine');tone(mid(m+12),t.step*1.3,.03,'sine')}}
 
 /* ---------- scene: same camera, light and look as the first version ---------- */
 const scene=new T.Scene(),ren=new T.WebGLRenderer({antialias:true,alpha:true});
 ren.setPixelRatio(Math.min(devicePixelRatio||1,2));ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;document.body.prepend(ren.domElement);
 const cam=new T.OrthographicCamera(-1,1,1,-1,1,260),look=V();let halfH=12,tall=0;
 function aim(){cam.position.set(look.x+40,look.y+34+tall*15,look.z+40);cam.lookAt(look.x,look.y+1,look.z);cam.updateMatrixWorld();sun.position.set(look.x-8,look.y+26,look.z+14);sun.target.position.copy(look);sun.target.updateMatrixWorld()}
-function resize(){const a=innerWidth/innerHeight;halfH=Math.max(11.6,11.5/a);tall=clamp((1.1-a)/.5);cam.left=-halfH*a;cam.right=halfH*a;cam.top=halfH+(a<1?0:.5);cam.bottom=-halfH+(a<1?0:.5);cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight)}
-addEventListener('resize',()=>{resize();aim()});resize();
+/* touch screens get rope handles instead of tapping the gates */
+const coarse=matchMedia('(pointer:coarse)');let touched=false;
+/* some phones report a precise pointer, so a small touch screen or any real touch also counts */
+const isTouch=()=>coarse.matches||touched||(navigator.maxTouchPoints>0&&Math.min(screen.width,screen.height)<620);let ropes=isTouch();
+addEventListener('pointerdown',e=>{if(e.pointerType=='touch'&&!ropes){touched=true;dispatchEvent(new Event('resize'))}},true);
+function resize(){const a=innerWidth/innerHeight;ropes=isTouch();document.body.classList.toggle('ropes',ropes);halfH=Math.max(11.6,(ropes?10.45:11.5)/a);tall=clamp((1.1-a)/.5);cam.left=-halfH*a;cam.right=halfH*a;const up=ropes?(a<1?-.2*halfH:innerHeight<520?-.5:-1.3):a<1?0:.5;cam.top=halfH+up;cam.bottom=-halfH+up;cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight)}
+addEventListener('resize',()=>{resize();aim();ropeFor=null});coarse.addEventListener?.('change',()=>dispatchEvent(new Event('resize')));let ropeFor=null;resize();
 scene.add(new T.HemisphereLight(0xfff6ee,0xb9928c,.72));
 const sun=new T.DirectionalLight(0xfff0dc,.55);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-25,right:25,top:25,bottom:-25});sun.shadow.bias=-.0005;sun.shadow.normalBias=.02;sun.shadow.radius=4;scene.add(sun,sun.target);
 const mats={};const flat=c=>mats[c]||(mats[c]=new T.MeshPhongMaterial({color:c,flatShading:true,shininess:0}));
@@ -117,8 +140,7 @@ const LAY=[
   pools:[[-5.6,5.2,2.7,2.4,1.4,80],[-5,-4.8,2.9,2.6,2,75],[2,-1.2,3.3,2.8,1.2,95],[4.7,6,2.8,2.2,.6,80]],
   links:[[0,3,[[-3.1,5.5],[-1.5,6.3],[.4,6.4],[2.2,6.1]]],[1,2,[[-2.4,-5.2],[-1.1,-5.1],[-.2,-4.3],[.4,-3.3]]],[2,3,[[2.7,1.4],[3.7,2.2],[3.5,3.2],[4.1,4.1]]],[3,-1,[[7.2,6.2],[8.2,6.5],[9.2,6.2],[10.3,6.4]]]],
   inn:[[-10.2,5.8],[-9.6,5.8],[-8.9,5.6],[-8,5.4]],bridges:[[0,.5],[2,.45]],fences:[[-9.5,-8,-9.5,-3],[-3,9.4,2,9.4],[9.5,-2,9.5,2]]},
-// 1 big lake
- {hx:10,hz:10,hills:[[7.4,-6.4,2.7,1.4],[-8,-.4,1.8,.7]],pools:[[-6.6,5.8,2.3,2.1,1.5,60],[-6,-6.4,2.5,2.2,1.9,65],[.4,-.6,4.5,3.6,1.15,140],[5.9,6.5,2.3,2.1,.6,60]],
+ {name:'Big Lake',hx:10,hz:10,hills:[[7.4,-6.4,2.7,1.4],[-8,-.4,1.8,.7]],pools:[[-6.6,5.8,2.3,2.1,1.5,60],[-6,-6.4,2.5,2.2,1.9,65],[.4,-.6,4.5,3.6,1.15,140],[5.9,6.5,2.3,2.1,.6,60]],
   links:[[0,2,[[-4.9,4.8],[-4.4,4],[-3.8,3.2],[-2.7,2.1]]],[1,2,[[-4.3,-5.2],[-3.9,-4.5],[-3.4,-3.8],[-2.6,-3]]],[2,3,[[3.2,2.3],[4,2.9],[4.4,3.8],[5,4.9]]],[3,-1,[[8,6.8],[8.8,7],[9.6,6.7],[10.3,6.8]]]],
   inn:[[-10.2,6.4],[-9.8,6.3],[-9.2,6.2],[-8.6,6]],bridges:[],fences:[[-1.5,-9.4,3,-9.4],[-2,9.4,2,9.4],[9.5,-3,9.5,1]]},
  {name:'Staircase',hx:12,hz:8,hills:[[4.6,-5,2.9,1.5],[9.6,-3.4,2.1,.9],[-1.6,6.6,1.6,.5]],pools:[[-8,4.4,2.4,2.1,1.6,65],[-8.2,-4.4,2.4,2.1,2.15,65],[-1.4,-3.4,2.5,2.2,1.65,70],[3.6,1.4,2.6,2.2,1.1,75],[8.5,5,2.2,2,.6,60]],
@@ -412,9 +434,31 @@ function visitDraw(dt,now){const g=chest;chestM.visible=!!g&&g.mode!='dead';if(c
  crabM.visible=!!crab;if(crab){const c=crab,w=c.st=='walk'||c.st=='leave';crabM.position.set(c.x+cur.off.x,c.y+cur.off.y+(w?Math.abs(Math.sin(now*16))*.12:0),c.z+cur.off.z);crabM.rotation.y=PI/4;crabB.rotation.z=c.st=='fly'?c.t*11:Math.sin(now*(w?16:4))*.08;crabM.scale.setScalar(1.15+c.bag*.025);crabM.claws.forEach((a,i)=>a.rotation.x=-.3-Math.abs(Math.sin(now*(c.st=='sit'?6:3)+i*1.5))*.7)}
  const on=!!S.boss&&S.phase!='title'&&(S.phase!='travel'||bossM.scale.x>.05);bossM.visible=on;$('sky').style.opacity=S.boss&&(S.phase=='play'||S.phase=='pause'||S.phase=='over')?1:0;if(on){const h=S.phase=='travel'?0:.72+.5*clamp(bossHp()/S.hp0),z=S.victim?R(.12,-.12):0;bossM.scale.setScalar(Math.max(.01,bossM.scale.x+(h-bossM.scale.x)*Math.min(1,dt*3)));bossM.position.set(boss.x+cur.off.x+z,8.3+cur.off.y+Math.sin(now*1.5)*.2,boss.z+cur.off.z+z);bossMat.color.set(S.victim&&Math.sin(now*12)>0?0x9a93b8:0x6f6a86)}}
 
+/* ---------- rope handles: one per gate, in the same left to right order as the gates on screen ---------- */
+const ROPE=[0xff6f91,0xffb52e,0x8b6cf0,0x2fa58d,0x3b8fe0],hx6=c=>'#'+c.toString(16).padStart(6,'0');let hands=[],rail={};
+function ropeBuild(){ropeFor=cur;const W=innerWidth,H=innerHeight,low=H<520,n=cur.gates.length,x0=low?Math.max(208,W/2-n*42):Math.max(8,W/2-n*62),x1=low?Math.min(W-10,x0+n*84):Math.min(W-8,W/2+n*62);
+ rail={y:low?H-72:H-142,x0,x1,rest:low?1:8,open:low?15:34,max:low?30:62,need:low?16:26,h:low?22:27};const box=$('hands');box.innerHTML='';hands=[];
+ const order=cur.gates.map(g=>({g,x:scr(g.at)[0]})).sort((a,b)=>a.x-b.x);let svg=`<rect x="${x0}" y="${rail.y-13}" width="${x1-x0}" height="26" rx="13" fill="#9a6742"/><rect x="${x0}" y="${rail.y-13}" width="${x1-x0}" height="9" rx="4.5" fill="#c08a5a"/>`;
+ order.forEach((o,k)=>{const x=x0+(k+.5)*(x1-x0)/n,c=ROPE[k];o.g.tint=c;svg+=`<g class="rp"><path class="a" fill="none" stroke="#fff" stroke-linecap="round"/><path class="b" fill="none" stroke="${hx6(c)}" stroke-linecap="round"/><circle class="c" fill="${hx6(c)}" stroke="#fff" stroke-width="2.5"/></g><circle cx="${x}" cy="${rail.y}" r="10" fill="#7d5233"/><circle cx="${x}" cy="${rail.y}" r="5" fill="#e0ab74"/><line class="s" x1="${x}" x2="${x}" y1="${rail.y}" stroke="#e9cfa4" stroke-width="7"/><line class="s" x1="${x}" x2="${x}" y1="${rail.y}" stroke="#b98a55" stroke-width="7" stroke-dasharray="3 5"/>`;
+  const b=document.createElement('button'),w=(x1-x0)/n;b.className='hd';b.style.cssText=`left:${x-w/2}px;width:${w}px;top:${rail.y-14}px;--c:${hx6(c)};--h:${rail.h}px`;b.innerHTML='<i></i>';box.append(b);const h={g:o.g,x,b,i:b.firstChild,y:rail.rest,v:0,id:null,y0:0,pull:0,fired:false,click:0};hands.push(h);
+  b.addEventListener('pointerdown',e=>{if(S.phase!='play')return;e.preventDefault();try{b.setPointerCapture(e.pointerId)}catch(_){}Object.assign(h,{id:e.pointerId,y0:e.clientY,pull:0,fired:false,click:0,t:performance.now()});tone(240,.05,.06,'triangle')});
+  b.addEventListener('pointermove',e=>{if(e.pointerId!=h.id)return;h.pull=clamp(e.clientY-h.y0,-6,rail.max);const k=h.pull/9|0;if(k>h.click){h.click=k;tone(R(150,120)+k*9,.04,.045,'sawtooth')}if(!h.fired&&h.pull>=rail.need)yank(h)});
+  const up=e=>{if(e.pointerId!=h.id)return;if(!h.fired&&e.type=='pointerup'&&Math.abs(h.pull)<11&&performance.now()-h.t<500){yank(h);h.v=260}h.id=null;h.pull=0};b.addEventListener('pointerup',up);b.addEventListener('pointercancel',up);
+  b.addEventListener('click',e=>{if(e.detail==0)yank(h)})});
+ $('rope').innerHTML=svg;const G=$('rope').querySelectorAll('.rp'),L=$('rope').querySelectorAll('.s');hands.forEach((h,k)=>{h.p=G[k];h.a=G[k].children[0];h.r=G[k].children[1];h.c=G[k].children[2];h.s=[L[k*2],L[k*2+1]]})}
+function yank(h){h.fired=true;if(armed){armed=false;quiet()}order('gate',h.g.i);tone(180,.14,.16,'triangle',0,90);hiss(.12,.12,900,300);try{navigator.vibrate&&navigator.vibrate(12)}catch(_){}}
+function ropeDraw(dt,now){const on=ropes&&(S.phase=='play'||S.phase=='pause');$('ropes').hidden=!on;if(!on)return;if(ropeFor!==cur)ropeBuild();
+ const tell=mark&&mark.gate||(!$('tip').hidden&&!S.n&&!save.taught&&(step==0?cur.gates[0]:step==1?last(cur):null));
+ for(const h of hands){const g=h.g,held=h.id!=null,wait=pip.q.some(o=>o.type=='gate'&&o.i==g.i),base=g.open?rail.open:rail.rest,to=held?clamp(base*.5+h.pull,0,rail.max):base+(wait?6+Math.sin(now*9)*3:0);
+  if(held){h.y+=(to-h.y)*Math.min(1,dt*30);h.v=0}else{h.v+=((to-h.y)*420-h.v*17)*dt;h.y=clamp(h.y+h.v*dt,-4,rail.max)}
+  const wig=tell==g&&!held?Math.sin(now*11)*5:0,[ax,ay]=scr(g.at),ry=rail.y,m=(ay+ry)/2,hot=held||wait||tell==g,d=`M${ax.toFixed(1)},${ay.toFixed(1)} C${ax.toFixed(1)},${(m+10).toFixed(1)} ${h.x},${(m-10).toFixed(1)} ${h.x},${ry}`,low=innerHeight<520;
+  h.a.setAttribute('d',d);h.r.setAttribute('d',d);h.a.setAttribute('stroke-width',held?9:hot?6:3.6);h.r.setAttribute('stroke-width',held?5.5:hot?3.6:2);h.p.setAttribute('opacity',held?1:hot?.9:g.open?.6:low?.32:.45);h.r.setAttribute('stroke-dasharray',held?'9 4':'6 4');h.r.setAttribute('stroke-dashoffset',wait?(-now*40).toFixed(1):0);
+  h.c.setAttribute('cx',ax);h.c.setAttribute('cy',ay);h.c.setAttribute('r',held?11:hot?8:5);for(const l of h.s){l.setAttribute('y2',ry+h.y+16);l.setAttribute('x2',h.x+wig)}h.i.style.transform=`translate(${wig.toFixed(1)}px,${(h.y+14).toFixed(1)}px) scale(${held?1.08:1})`;
+  const lab=`Gate ${g.i+1}, ${g.open?'open':'closed'}`;if(h.lab!=lab){h.lab=lab;h.b.setAttribute('aria-label',lab)}}}
+
 /* ---------- screen text ---------- */
 let step=0;const HINT=[['Tap a gate. Pip runs over and opens it.','g'],['Tap the last gate, on the right, to send gems to the next island.','g4'],['Tap a pool. Pip jumps in and stirs the gems.','dive'],['Three of one colour float up and merge. Only 2 gates can be open at once.','fuse']];
-function hintShow(){const h=S.phase=='play'&&!S.n&&!save.taught&&HINT[step];$('tip').hidden=!h;if(h)$('tip').textContent=h[0]}
+function hintShow(){const h=S.phase=='play'&&!S.n&&!save.taught&&HINT[step];$('tip').hidden=!h;if(h)$('tip').textContent=ropes&&step<2?['Pull the shaking handle down. Pip runs over and opens that gate.','Now pull the last gate’s rope to send gems to the next island.'][step]:h[0]}
 function hint(e){if(S.phase!='play'||S.n||!HINT[step])return;if(HINT[step][1]==e||(e=='g4'&&HINT[step][1]=='g')){step++;if(step==HINT.length){save.taught=1;store()}hintShow()}}
 function banner(a,b){if(S.mute)return;$('ba').textContent=a;$('bb').textContent=b;const e=$('banner');e.hidden=false;e.style.animation='none';void e.offsetWidth;e.style.animation=''}
 function hudOn(on){$('hud').hidden=$('tools').hidden=!on;hud()}
@@ -423,14 +467,15 @@ let hk='',pk='';function hud(){if($('hud').hidden)return;const w=diving()?'Here 
 function card(t,p,b,f,b2,f2){$('t').textContent=t;$('p').textContent=p;$('go').textContent=b;$('go').onclick=()=>{$('card').hidden=true;tone(660,.1,.12,'triangle');f()};$('go2').hidden=!b2;if(b2){$('go2').textContent=b2;$('go2').onclick=()=>f2()}$('card').hidden=false;$('go').focus({preventScroll:true})}
 function begin(n){$('card').hidden=true;$('banner').hidden=true;start(n,true);stageBanner()}
 function stageBanner(){boss.x=boss.z=0;bossM.scale.setScalar(.3);S.boss?banner('Boss storm!','Send gems away to shrink the cloud'):banner(`Stage ${S.n+1}: ${cur.L.name}`,`Send ${S.goal} gems to the next island`)}
-function pause(){if(S.phase!='play'&&S.phase!='travel')return;const was=S.phase;S.phase='pause';card('Paused','Keys 1 to 5 send Pip to a gate. Q, W, E, R, T jump into a pool. Space readies the power dive, and H gives a hint.'+(perks()?` Upgrades: ${PERKS.slice(0,perks()).join(', ')}.`:''),'Resume',()=>{S.phase=was},save.mute?'Sound on':'Sound off',()=>{save.mute=!save.mute;if(master)master.gain.value=save.mute?0:.5;store();$('go2').textContent=save.mute?'Sound on':'Sound off'})}
+function pause(){if(S.phase!='play'&&S.phase!='travel')return;const was=S.phase;S.phase='pause';card('Paused',(ropes?'Pull a rope to open or close its gate. Tap a pool and Pip jumps in.':'Keys 1 to 5 send Pip to a gate. Q, W, E, R, T jump into a pool. Space readies the power dive, and H gives a hint.')+(perks()?` Upgrades: ${PERKS.slice(0,perks()).join(', ')}.`:''),'Resume',()=>{S.phase=was},save.mute?'Sound on':'Sound off',()=>{save.mute=!save.mute;if(master)master.gain.value=LOUD();store();$('go2').textContent=save.mute?'Sound on':'Sound off'})}
 $('pause').onclick=pause;addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
 
 /* ---------- input ---------- */
 const rc=new T.Raycaster(),hit=V(),scr=v=>{tmp.copy(v).add(cur.off).project(cam);return[(tmp.x+1)/2*innerWidth,(1-tmp.y)/2*innerHeight]};
-ren.domElement.addEventListener('pointerdown',e=>{if(S.phase!='play')return;const x=e.clientX,y=e.clientY,px=innerHeight/(2*halfH),dist=v=>{const[a,b]=scr(v);return Math.hypot(a-x,b-y)};
- const g=cur.gates.map(g=>[dist(g.at),g]).sort((a,b)=>a[0]-b[0])[0];rc.setFromCamera({x:x/innerWidth*2-1,y:1-y/innerHeight*2},cam);let pool=null,deep=9;for(const p of cur.pools){rc.ray.intersectPlane(new T.Plane(V(0,1,0),-p.f-.3-cur.off.y),hit);const d=inP(p,hit.x-cur.off.x,hit.z-cur.off.z);if(d<1.12&&d<deep){pool=p;deep=d}}
+ren.domElement.addEventListener('pointerdown',e=>{if(S.phase!='play')return;const x=e.clientX,y=e.clientY,reach=ropes?1.35:1.12,px=innerHeight/(2*halfH),dist=v=>{const[a,b]=scr(v);return Math.hypot(a-x,b-y)};
+ const g=cur.gates.map(g=>[dist(g.at),g]).sort((a,b)=>a[0]-b[0])[0];rc.setFromCamera({x:x/innerWidth*2-1,y:1-y/innerHeight*2},cam);let pool=null,deep=9;for(const p of cur.pools){rc.ray.intersectPlane(new T.Plane(V(0,1,0),-p.f-.3-cur.off.y),hit);const d=inP(p,hit.x-cur.off.x,hit.z-cur.off.z);if(d<reach&&d<deep){pool=p;deep=d}}
  if(armed){if(pool)orderPower(pool.i);else{armed=false;quiet()}return}
+ if(ropes){if(pool)order('dive',pool.i);return}
  if(g[0]<(deep<.6?clamp(px*(.28+deep*.75),10,60):clamp(px*1.5,24,70)))order('gate',g[1].i);else if(pool)order('dive',pool.i)});
 addEventListener('keydown',e=>{if(e.repeat||e.ctrlKey||e.metaKey)return;const k=e.key.toLowerCase();if(k=='p'||k=='escape'){if(S.phase=='pause')$('go').click();else pause();return}const a='12345'.indexOf(k),b='qwert'.indexOf(k);if(a>=0){if(cur.gates[a])order('gate',a)}else if(b>=0&&cur.pools[b])armed?orderPower(b):order('dive',b);else if(k==' '){e.preventDefault();arm()}else if(k=='h')giveHint()});
 
@@ -441,10 +486,10 @@ function draw(dt,now){let i=0;for(const g of gems){if(i>=MAX)break;if(g.sp)conti
  inst.count=i;inst.instanceMatrix.needsUpdate=inst.instanceColor.needsUpdate=true;
  parts=parts.filter(p=>(p.t+=dt)<p.l);parts.forEach((p,k)=>{p.vy-=10*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;dm.position.set(p.x,p.y,p.z);dm.rotation.set(p.t*9,p.t*7,0);dm.scale.setScalar(1.1*(1-p.t/p.l));dm.updateMatrix();pm.setMatrixAt(k,dm.matrix);pm.setColorAt(k,C1.set(p.c))});pm.count=parts.length;pm.instanceMatrix.needsUpdate=pm.instanceColor.needsUpdate=true;
  for(const I of[prev,cur,next]){if(!I)continue;for(const p of I.pools){const f=clamp(p.load/p.cap),m=p.ring.material;p.ring.geometry.setDrawRange(0,Math.round(f*64)*6);C1.set(f<.6?0x48b59a:f<.82?0xffc14a:0xff6f68);if(f>=.82)C1.lerp(WH,.25+.25*Math.sin(now*9));m.color.lerp(C1,Math.min(1,dt*8))}
-  for(const g of I.gates){const d=((g.open?1:0)-g.lift)*Math.min(1,dt*8);g.lift+=d;g.door.position.y=g.lift*.85;g.wheel.rotation.z+=d*6;g.flag.material.color.lerp(C1.set(g.open?0x48b59a:0xff8d86),Math.min(1,dt*8))}
+  for(const g of I.gates){const d=((g.open?1:0)-g.lift)*Math.min(1,dt*8);g.lift+=d;g.door.position.y=g.lift*.85;g.wheel.rotation.z+=d*6;g.flag.material.color.lerp(C1.set(ropes&&g.tint?g.tint:g.open?0x48b59a:0xff8d86),Math.min(1,dt*8));g.flag.scale.setScalar(ropes?1.7:1)}
   for(const f of I.foam){const g=I.gates[I.links.indexOf(f.l)];f.t=(f.t+dt*.35)%1;if(g.lift>.5){f.l.curve.getPointAt(f.t,f.m.position);f.m.position.y+=.2;f.m.position.x+=Math.sin(f.t*40)*.3}else f.m.position.y=-90}
   I.clouds.forEach((c,k)=>{c.s+=((I==cur?c.to??.9:0)-c.s)*Math.min(1,dt*2);c.g.visible=c.s>.02;c.g.scale.setScalar(Math.max(.01,c.s));c.g.position.y=8.2+Math.sin(now*.8+k*2)*.15})}
- visitDraw(dt,now);seaDraw(dt,now);
+ visitDraw(dt,now);seaDraw(dt,now);ropeDraw(dt,now);
  arrows.forEach((a,i)=>{const p=armed?cur.pools[i]||null:!i&&mark&&mark.pool,g=!i&&!armed&&mark&&mark.gate;a.visible=S.phase=='play'&&!!(p||g);if(!a.visible)return;if(p)a.position.set(p.x,p.f+2.5,p.z);else a.position.set(g.at.x,g.l.fa+3.6,g.at.z);a.position.add(cur.off);a.position.y+=Math.abs(Math.sin(now*4.5))*.7});
  if(wave.t<1){wave.t+=dt*1.3;const p=wave.p;wave.m.forEach((m,i)=>{const k=clamp(wave.t*1.2-i*.2);m.visible=k>0&&wave.t<1;m.position.set(p.x+p.I.off.x,p.f+.6+p.I.off.y,p.z+p.I.off.z);m.scale.set(p.rx*(.3+k*1.2),p.rz*(.3+k*1.2),1);m.material.opacity=.85*(1-k)})}else wave.m.forEach(m=>m.visible=false);
  hud();ren.render(scene,cam)}
